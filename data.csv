@@ -1,0 +1,6 @@
+Player,Wins,Runs,Win rate (%),90% CI lower bound (%),90% CI upper bound (%)
+GPT-6.3 Astra,15,90,16.67,11.20,24.08
+Gemini 4 Neon,6,90,6.67,3.49,12.38
+Fable 5.2,0,90,0.00,0.00,2.92
+Top human player,23,66,34.85,25.97,44.92
+Average human player (Spire Codex),,,6.10,,

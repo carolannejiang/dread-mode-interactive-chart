@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slay the Spire 2 Dread Mode win rates (interactive version)</title>
+<style>
+  /* Epoch's own font files, loaded from epoch.ai rather than copied into this repository */
+  @font-face { font-family: "Messina Sans"; font-weight: 400; src: url("https://epoch.ai/assets/MessinaSans/MessinaSans-Regular.woff2") format("woff2"); }
+  @font-face { font-family: "Messina Sans"; font-weight: 600; src: url("https://epoch.ai/assets/MessinaSans/MessinaSans-SemiBold.woff2") format("woff2"); }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 32px 16px; background: #fff; color: #07171a; font: 400 13px/1.4 "Messina Sans", system-ui, sans-serif; }
+  main { max-width: 565px; margin: 0 auto; }
+  main.compare { max-width: 1178px; }
+  button { margin-bottom: 24px; padding: 8px 16px; border: 1px solid #07171a; border-radius: 999px; background: #fff; color: inherit; font: inherit; font-weight: 600; cursor: pointer; }
+  button:hover { background: #f2faf9; }
+
+  .charts { display: grid; gap: 48px; }
+  .compare .charts { grid-template-columns: 1fr 1fr; }
+  figure { margin: 0; min-width: 0; }
+  figure img { display: block; width: 100%; height: auto; }
+  figcaption { margin-bottom: 16px; font-weight: 600; }
+  main:not(.compare) :is(#original, figcaption) { display: none; }
+  @media (max-width: 640px) { .compare .charts { grid-template-columns: 1fr; } }
+
+  footer { margin-top: 32px; color: #5d6a6d; }
+  footer a { color: inherit; }
+
+  /* Tooltip: same values as the one on Epoch's data center chart */
+  #tooltip { display: none; position: fixed; z-index: 1000; pointer-events: none; grid-template-columns: auto 1fr; column-gap: 8px; border: 0.75px solid #e2eeee; border-radius: 8px; background: #fff; box-shadow: 0 5px 15px -3px rgba(0, 0, 0, 0.15); line-height: 1.2; letter-spacing: -0.26px; white-space: nowrap; }
+  #tooltip.pinned { pointer-events: auto; }
+  #tooltip > div { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; padding: 8px 16px; }
+  #tooltip > div:nth-child(odd) { background: #f2faf9; }
+  #tooltip > div:first-child { padding-top: 12px; background: #e2eeee; border-radius: 8px 8px 0 0; font-weight: 600; }
+  #tooltip > div:first-child span { grid-column: 1 / -1; }
+  #tooltip > div:last-child { border-radius: 0 0 8px 8px; }
+  #tooltip .label { display: flex; gap: 8px; }
+  #tooltip i { width: 14px; height: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <button id="toggle" type="button" aria-pressed="false">Compare with original</button>
+  <div class="charts">
+    <figure id="original">
+      <figcaption>Original (static)</figcaption>
+      <img src="chart.png" width="1290" height="1170" alt="Epoch AI's original static version of the same chart.">
+    </figure>
+    <figure>
+      <figcaption>Interactive (hover for exact numbers)</figcaption>
+      <img id="chart" src="chart.png" width="1290" height="1170" alt="Horizontal bar chart of win rates with error bars for three AI models, with GPT-6.3 Astra at 17%, Gemini 4 Neon at 7%, and Claude Fable 5.2 at 0% win rate, and two dashed lines: one marking the top human player at 35% win rate, and one marking the average human player at a 6% win rate with an asterisk.">
+    </figure>
+  </div>
+  <footer>
+    Chart and <a href="data.csv">data</a> by Benjamin Ou and Simon Chen, Epoch AI:
+    <a href="https://epoch.ai/data-insights/slay-the-spire-2-dread-mode">original article</a>,
+    <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
+    Hover details added here; this is not an Epoch AI page.
+  </footer>
+</main>
+<div id="tooltip"></div>
+
+<script type="module">
+  const chart = document.getElementById("chart");
+  const tooltip = document.getElementById("tooltip");
+  const toggle = document.getElementById("toggle");
+
+  const [head, ...lines] = (await (await fetch("data.csv")).text()).trim().split(/\r?\n/).map((l) => l.split(","));
+  const data = lines.map((cells) => Object.fromEntries(head.map((key, i) => [key, cells[i]])));
+
+  // Hover areas in the image's own pixels: 0% sits at x=258 and 100% at x=1248.
+  const x = (pct) => 258 + pct * 9.9;
+  const row = (name) => data.find((d) => d["Player"].startsWith(name));
+  const bar = (name, y) => {
+    const d = row(name), color = "#00A5A6";
+    const win = +d["Win rate (%)"], low = +d["90% CI lower bound (%)"], high = +d["90% CI upper bound (%)"];
+    return [
+      { d, color, x: x(0), y, w: Math.max(x(win) - x(0), 1), h: 186 },
+      { d, color, x: x(low), y: y + 80, w: x(high) - x(low), h: 26 }, // error bar
+    ];
+  };
+  const line = (name, label) => {
+    const d = row(name), color = "#6B8080";
+    return [{ d, color, x: x(+d["Win rate (%)"]) - 1.5, y: 100, w: 3, h: 730 }, { d, color, ...label }];
+  };
+  // Listed front to back: where areas overlap, the first one wins.
+  const areas = [
+    ...bar("Fable 5.2", 624),
+    ...bar("Gemini 4 Neon", 416),
+    ...bar("GPT-6.3 Astra", 208),
+    ...line("Average human", { x: 332, y: 132, w: 331, h: 34 }),
+    ...line("Top human", { x: 616, y: 212, w: 256, h: 34 }),
+  ];
+
+  // Nearest area within 28 screen pixels, as on Epoch's data center chart.
+  function areaAt(e) {
+    const box = chart.getBoundingClientRect(), scale = box.width / 1290;
+    const px = (e.clientX - box.left) / scale, py = (e.clientY - box.top) / scale;
+    let best = null, bestDistance = 28 / scale;
+    for (const a of areas) {
+      const distance = Math.max(a.x - px, px - a.x - a.w, a.y - py, py - a.y - a.h, 0);
+      if (distance < bestDistance) [best, bestDistance] = [a, distance];
+    }
+    return best;
+  }
+
+  function show({ d, color }, e) {
+    const rows = [["Win rate", `${d["Win rate (%)"]}%`, color]];
+    if (d["Runs"]) {
+      rows.push(["90% CI", `${d["90% CI lower bound (%)"]}% to ${d["90% CI upper bound (%)"]}%`], ["Wins", d["Wins"]], ["Runs", d["Runs"]]);
+    }
+    tooltip.innerHTML = `<div><span>${d["Player"]}</span></div>` + rows.map(([label, value, swatch]) =>
+      `<div><span class="label">${swatch ? `<i style="background:${swatch}"></i>` : ""}${label}</span><span>${value}</span></div>`).join("");
+    tooltip.style.display = "grid";
+
+    const { width, height } = tooltip.getBoundingClientRect();
+    let left = e.clientX + 8, top = e.clientY + 16;
+    if (left + width > document.body.clientWidth - 10) left = e.clientX - width - 10;
+    if (top + height > innerHeight - 10) top = e.clientY - height - 10;
+    tooltip.style.left = `${Math.max(left, 0)}px`;
+    tooltip.style.top = `${Math.max(top, 0)}px`;
+  }
+
+  let pinned = false;
+  function hide() {
+    pinned = false;
+    tooltip.classList.remove("pinned");
+    tooltip.style.display = "none";
+    chart.style.cursor = "default";
+  }
+  function hover(e) {
+    if (pinned) return;
+    const area = areaAt(e);
+    if (!area) return hide();
+    chart.style.cursor = "pointer";
+    show(area, e);
+  }
+
+  chart.addEventListener("mousemove", hover);
+  chart.addEventListener("mouseleave", () => pinned || hide());
+  // Click pins the tooltip so its text can be selected; click elsewhere, scroll or Escape releases it.
+  document.addEventListener("click", (e) => {
+    if (pinned) {
+      if (!tooltip.contains(e.target)) hide();
+    } else if (e.target === chart && areaAt(e)) {
+      pinned = true;
+      tooltip.classList.add("pinned");
+    }
+  });
+  addEventListener("scroll", () => pinned && hide(), { passive: true });
+  addEventListener("keydown", (e) => e.key === "Escape" && pinned && hide());
+
+  toggle.addEventListener("click", () => {
+    const comparing = document.querySelector("main").classList.toggle("compare");
+    toggle.setAttribute("aria-pressed", comparing);
+    toggle.textContent = comparing ? "Show interactive only" : "Compare with original";
+  });
+</script>
+</body>
+</html>
